@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кодекс: Коля & Ельнар</title>
+</head>
+<body style="margin:0;padding:0;">
+
+<div id="honour-code-root">
+    <div class="code-header">
+        <h1>🚩 Кодекс: Коля & Ельнар Алиевич</h1>
+        <div class="code-subtitle">
+            <strong>ШТРАФ:</strong> Нарушение 3+ раз → 🥩 <b>стейки/шашлыки</b> и пиво 🍺 <b>Estrella</b>
+        </div>
+    </div>
+    <div id="rulesList" class="rules-container">Синхронизация с облаком...</div>
+    <div class="stats-container">
+        <div class="stat-box"><div class="stat-label">Ельнар Алиевич</div><div class="stat-value" id="total-elnar">...</div></div>
+        <div class="stat-box"><div class="stat-label">Коля</div><div class="stat-value" id="total-kolya">...</div></div>
+    </div>
+    <button class="reset-btn" onclick="window.resetAll()">сбросить все данные</button>
+</div>
+
+<style>
+    * { box-sizing: border-box; }
+    body { background-color: #1a1a1a; }
+    #honour-code-root { background-color: #1a1a1a; color: #fff; padding: 40px 20px; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+    .code-header { width: 100%; max-width: 800px; margin-bottom: 30px; }
+    .code-header h1 { font-size: 28px; margin-bottom: 10px; }
+    .code-subtitle { color: #b3b3b3; font-size: 15px; background: rgba(255,255,255,0.05); padding: 15px; border-radius: 8px; border-left: 4px solid #ff9f43; }
+    .rules-container { width: 100%; max-width: 800px; display: flex; flex-direction: column; gap: 15px; }
+    .rule-card { background: #2d2d2d; border-radius: 12px; padding: 20px; position: relative; border-left: 5px solid #3498db; }
+    .rule-title { font-size: 18px; font-weight: bold; margin-bottom: 5px; color: #fff; }
+    .rule-desc { color: #b3b3b3; font-size: 14px; margin-bottom: 15px; }
+    .btn-violation { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 10px 22px; border-radius: 25px; cursor: pointer; font-size: 14px; transition: background 0.2s; }
+    .btn-violation:hover { background: rgba(255,255,255,0.15); }
+    .counter-badge { position: absolute; top: 20px; right: 20px; font-size: 24px; font-weight: 900; }
+    .stats-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; max-width: 800px; margin-top: 30px; }
+    .stat-box { background: #2d2d2d; border-radius: 12px; padding: 25px; text-align: center; }
+    .stat-label { color: #b3b3b3; font-size: 14px; margin-bottom: 10px; }
+    .stat-value { font-size: 50px; font-weight: 900; color: #fff; }
+    .reset-btn { margin-top: 40px; background: transparent; border: none; color: #555; cursor: pointer; text-decoration: underline; font-size: 11px; }
+    @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+    .shake { animation: shake 0.2s ease-in-out 2; }
+</style>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
+    import { getDatabase, ref, onValue, set, runTransaction } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-database.js";
+
+    const SHEET_ID = '1nCw9ddn7gbCgY-LxgofqnRgneM8MsllF_wNCZfUgV7E';
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyAeO0Yy5puH3VIl4WAu0r6RGRtsqsWm34c",
+        authDomain: "red-flag-74953.firebaseapp.com",
+        projectId: "red-flag-74953",
+        databaseURL: "https://red-flag-74953-default-rtdb.firebaseio.com/"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const trackerRef = ref(db, 'final_tracker_v3');
+
+    async function start() {
+        try {
+            const cacheBuster = Math.random();
+            const res = await fetch(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&cb=${cacheBuster}`);
+            const text = await res.text();
+            const json = JSON.parse(text.substr(47).slice(0, -2));
+
+            const rules = json.table.rows
+                .filter(r => r.c && r.c[0] && r.c[0].v !== 'title')
+                .map(r => ({
+                    title: r.c[0].v,
+                    desc: r.c[1]?.v || '',
+                    person: r.c[2]?.v || 'kolya',
+                    key: btoa(unescape(encodeURIComponent(r.c[0].v))).replace(/=/g, '')
+                }));
+
+            render(rules);
+            sync(rules);
+        } catch (err) {
+            document.getElementById('rulesList').innerText = '⚠️ Ошибка загрузки. Проверь доступ к Google Таблице.';
+            console.error(err);
+        }
+    }
+
+    function render(rules) {
+        const list = document.getElementById('rulesList');
+        list.innerHTML = rules.map((r, i) => `
+            <div class="rule-card" id="card-${i}">
+                <div class="rule-title">${r.title}</div>
+                <div class="rule-desc">${r.desc}</div>
+                <button class="btn-violation" onclick="window.vote('${r.person}', '${r.key}', ${i})">
+                    + ${r.person === 'elnar' ? 'Ельнар' : 'Коля'} нарушил
+                </button>
+                <div class="counter-badge" id="badge-${i}">...</div>
+            </div>
+        `).join('');
+    }
+
+    function sync(rules) {
+        onValue(trackerRef, (snap) => {
+            const data = snap.val() || { total_elnar: 0, total_kolya: 0, rules: {} };
+
+            document.getElementById('total-elnar').innerText = data.total_elnar || 0;
+            document.getElementById('total-kolya').innerText = data.total_kolya || 0;
+
+            rules.forEach((r, i) => {
+                const count = data.rules?.[r.key] || 0;
+                const badge = document.getElementById(`badge-${i}`);
+                if (badge) {
+                    badge.innerText = `${count}/3`;
+                    badge.style.color = count >= 3 ? '#ff4d4d' : 'rgba(255,255,255,0.3)';
+                    badge.style.fontWeight = count >= 3 ? '900' : '400';
+                }
+            });
+        });
+    }
+
+    window.vote = (person, ruleKey, index) => {
+        runTransaction(trackerRef, (data) => {
+            if (!data) data = { total_elnar: 0, total_kolya: 0, rules: {} };
+            if (!data.rules) data.rules = {};
+            data[`total_${person}`] = (data[`total_${person}`] || 0) + 1;
+            data.rules[ruleKey] = (data.rules[ruleKey] || 0) + 1;
+            return data;
+        });
+        const card = document.getElementById(`card-${index}`);
+        card.classList.add('shake');
+        setTimeout(() => card.classList.remove('shake'), 400);
+    };
+
+    window.resetAll = () => {
+        if (confirm('Внимание! Все счетчики будут обнулены. Продолжить?')) {
+            set(trackerRef, null);
+        }
+    };
+
+    start();
+</script>
+
+</body>
+</html>
